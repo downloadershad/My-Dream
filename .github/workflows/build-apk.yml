@@ -34,11 +34,10 @@ jobs:
           echo "=== Files in repo ==="
           find . -maxdepth 4 -not -path './.git*'
 
-          ZIP_FILE=$(find . -maxdepth 4 -iname "*.zip" ! -path "./out_zip/*" | sort | tail -n 1)
-          if [ -n "$ZIP_FILE" ]; then
-            echo "Found ZIP: $ZIP_FILE"
-            unzip -o -q "$ZIP_FILE" -d work_src || true
-          fi
+          for z in $(find . -maxdepth 4 -iname "*.zip" ! -path "./out_zip/*" | sort); do
+            echo "Found ZIP: $z"
+            unzip -o -q "$z" -d work_src || true
+          done
 
           find . -maxdepth 3 -mindepth 1 \
             ! -path './.git*' \
