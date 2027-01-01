@@ -30,34 +30,41 @@ jobs:
           rm -rf work_src work_web cap_app out_zip
           mkdir -p work_src work_web out_zip
 
-          ZIP_FILE=$(find . -maxdepth 3 -iname "*.zip" ! -path "./out_zip/*" | head -n 1)
+          echo "=== Files in repo ==="
+          find . -maxdepth 4 -not -path './.git*'
+
+          ZIP_FILE=$(find . -maxdepth 4 -iname "*.zip" ! -path "./out_zip/*" | head -n 1)
           if [ -n "$ZIP_FILE" ]; then
             echo "Found ZIP: $ZIP_FILE"
-            unzip -q "$ZIP_FILE" -d work_src
-          else
-            echo "No ZIP found, copying repo files..."
-            find . -maxdepth 2 -mindepth 1 \
-              ! -path './.git*' \
-              ! -path './github*' \
-              ! -path './.github*' \
-              ! -path './work_src*' \
-              ! -path './work_web*' \
-              ! -path './cap_app*' \
-              ! -path './out_zip*' \
-              -exec cp -r {} work_src/ \;
+            unzip -o -q "$ZIP_FILE" -d work_src || true
           fi
 
-          PKG=$(find work_src -maxdepth 4 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
+          find . -maxdepth 3 -mindepth 1 \
+            ! -path './.git*' \
+            ! -path './github*' \
+            ! -path './.github*' \
+            ! -path './work_src*' \
+            ! -path './work_web*' \
+            ! -path './cap_app*' \
+            ! -path './out_zip*' \
+            ! -iname '*.zip' \
+            -exec cp -r {} work_src/ \; 2>/dev/null || true
+
+          PKG=$(find work_src -maxdepth 6 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
           if [ -n "$PKG" ]; then
             echo "has_pkg=true" >> $GITHUB_OUTPUT
             echo "pkg_dir=$(dirname "$PKG")" >> $GITHUB_OUTPUT
+            echo "Using package.json: $PKG"
           else
             echo "has_pkg=false" >> $GITHUB_OUTPUT
-            IDX=$(find work_src -maxdepth 4 -name "index.html" | head -n 1)
+            IDX=$(find work_src -maxdepth 6 -iname "index.html" | head -n 1)
             if [ -n "$IDX" ]; then
               cp -r "$(dirname "$IDX")"/* work_web/
+              echo "Using static web from: $(dirname "$IDX")"
             else
-              echo "ERROR: No package.json or index.html inside ZIP/repo"
+              echo "ERROR: Neither package.json nor index.html was found."
+              echo "Files inside work_src:"
+              find work_src -maxdepth 4
               exit 1
             fi
           fi
