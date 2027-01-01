@@ -18,11 +18,11 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Setup Java (JDK 17)
+      - name: Setup Java (JDK 21)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Unpack ZIP & prepare workspace
         id: prep
@@ -112,7 +112,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq zip >/dev/null 2>&1 || true
 
           if [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+            (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
 
           if [ "${{ steps.prep.outputs.has_pkg }}" = "true" ]; then
@@ -128,7 +128,7 @@ jobs:
 
           if [ $RC -ne 0 ]; then
             echo "=== Gradle Failure Summary ==="
-            grep -E "FAILURE:|Execution failed for task|A problem occurred|Could not|SDK location|compileSdk|namespace|Manifest merger" gradle.log | tail -n 30 || true
+            grep -E "FAILURE:|Execution failed for task|A problem occurred|Could not|SDK location|compileSdk|namespace|Manifest merger|invalid source release" gradle.log | tail -n 30 || true
             echo "=== Tail of gradle.log ==="
             tail -n 45 gradle.log
             exit $RC
