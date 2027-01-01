@@ -106,17 +106,28 @@ jobs:
 
       - name: Assemble APK & pack into ZIP
         run: |
-          if [ "${{ steps.prep.outputs.has_pkg }}" = "true" ]; then
-            APK_SRC="${{ steps.prep.outputs.pkg_dir }}/android/app/build/outputs/apk/debug/app-debug.apk"
-            (cd "${{ steps.prep.outputs.pkg_dir }}/android" && ./gradlew assembleDebug --no-daemon)
-          else
-            APK_SRC="cap_app/android/app/build/outputs/apk/debug/app-debug.apk"
-            (cd cap_app/android && ./gradlew assembleDebug --no-daemon)
+          set -e
+          sudo apt-get update -qq && sudo apt-get install -y -qq zip >/dev/null 2>&1 || true
+
+          if [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME/licenses" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
 
+          if [ "${{ steps.prep.outputs.has_pkg }}" = "true" ]; then
+            GRADLE_DIR="${{ steps.prep.outputs.pkg_dir }}/android"
+          else
+            GRADLE_DIR="cap_app/android"
+          fi
+
+          (cd "$GRADLE_DIR" && ./gradlew assembleDebug --no-daemon --stacktrace)
+
+          APK_SRC=$(find "$GRADLE_DIR/app/build/outputs/apk/debug" -name "*.apk" | head -n 1)
+          echo "Built APK: $APK_SRC"
+          test -n "$APK_SRC" && test -f "$APK_SRC"
+
           cp "$APK_SRC" out_zip/My-Dream-debug.apk
-          cd out_zip
-          zip -r ../My-Dream-APK.zip .
+          (cd out_zip && zip -r ../My-Dream-APK.zip .)
+          ls -lh My-Dream-APK.zip
 
       - name: Upload APK ZIP artifact
         uses: actions/upload-artifact@v4
