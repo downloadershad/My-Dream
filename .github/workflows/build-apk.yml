@@ -33,7 +33,7 @@ jobs:
           echo "=== Files in repo ==="
           find . -maxdepth 4 -not -path './.git*'
 
-          ZIP_FILE=$(find . -maxdepth 4 -iname "*.zip" ! -path "./out_zip/*" | head -n 1)
+          ZIP_FILE=$(find . -maxdepth 4 -iname "*.zip" ! -path "./out_zip/*" | sort | head -n 1)
           if [ -n "$ZIP_FILE" ]; then
             echo "Found ZIP: $ZIP_FILE"
             unzip -o -q "$ZIP_FILE" -d work_src || true
@@ -103,6 +103,126 @@ jobs:
           EOF
           npx cap add android
           npx cap sync android
+
+      - name: Apply Landscape, Fullscreen & Custom Icon to Android
+        run: |
+          set -e
+          if [ "${{ steps.prep.outputs.has_pkg }}" = "true" ]; then
+            ANDROID_DIR="${{ steps.prep.outputs.pkg_dir }}/android"
+          else
+            ANDROID_DIR="cap_app/android"
+          fi
+
+          MANIFEST="$ANDROID_DIR/app/src/main/AndroidManifest.xml"
+          ICON_SRC=$(find work_src . -maxdepth 4 \( -iname "icon.png" -o -iname "app_icon.png" -o -iname "my_dream_icon.png" \) ! -path "./.git*" ! -path "*/android/*" | head -n 1)
+
+          export MANIFEST ANDROID_DIR ICON_SRC
+
+          python3 - << 'PY'
+import os, pathlib, re, shutil, subprocess
+
+manifest_path = pathlib.Path(os.environ["MANIFEST"])
+android_dir = pathlib.Path(os.environ["ANDROID_DIR"])
+pkg_name = "com.saad.mydream"
+
+if manifest_path.exists():
+    s = manifest_path.read_text(encoding="utf-8")
+    m = re.search(r'package="([^"]+)"', s)
+    if m:
+        pkg_name = m.group(1)
+    s = re.sub(r'android:screenOrientation="[^"]*"', 'android:screenOrientation="sensorLandscape"', s)
+    if 'android:screenOrientation=' not in s:
+        s = re.sub(
+            r'(<activity\b[^>]*?android:name="[^"]*MainActivity[^"]*")',
+            r'\1\n            android:screenOrientation="sensorLandscape"',
+            s,
+            count=1
+        )
+    if 'android:configChanges=' not in s:
+        s = re.sub(
+            r'(<activity\b[^>]*?android:name="[^"]*MainActivity[^"]*")',
+            r'\1\n            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"',
+            s,
+            count=1
+        )
+    manifest_path.write_text(s, encoding="utf-8")
+
+java_files = list((android_dir / "app/src/main/java").rglob("MainActivity.java"))
+if java_files:
+    main_java = java_files[0]
+    main_java.write_text(f"""package {pkg_name};
+
+import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
+import android.view.WindowManager;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {{
+  @Override
+  protected void onCreate(Bundle savedInstanceState) {{
+    super.onCreate(savedInstanceState);
+    applyImmersiveFullscreen();
+  }}
+
+  @Override
+  public void onWindowFocusChanged(boolean hasFocus) {{
+    super.onWindowFocusChanged(hasFocus);
+    if (hasFocus) applyImmersiveFullscreen();
+  }}
+
+  @Override
+  protected void onResume() {{
+    super.onResume();
+    applyImmersiveFullscreen();
+  }}
+
+  private void applyImmersiveFullscreen() {{
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {{
+      getWindow().getAttributes().layoutInDisplayCutoutMode =
+          WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+    }}
+    WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+    WindowInsetsControllerCompat controller =
+        new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
+    controller.hide(WindowInsetsCompat.Type.systemBars());
+    controller.setSystemBarsBehavior(
+        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    getWindow().getDecorView().setSystemUiVisibility(
+        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_FULLSCREEN);
+  }}
+}}
+""", encoding="utf-8")
+
+icon_src = os.environ.get("ICON_SRC", "").strip()
+if icon_src and pathlib.Path(icon_src).exists():
+    src = pathlib.Path(icon_src)
+    res = android_dir / "app/src/main/res"
+    sizes = {
+        "mipmap-mdpi": 48,
+        "mipmap-hdpi": 72,
+        "mipmap-xhdpi": 96,
+        "mipmap-xxhdpi": 144,
+        "mipmap-xxxhdpi": 192,
+    }
+    for folder, px in sizes.items():
+        d = res / folder
+        d.mkdir(parents=True, exist_ok=True)
+        for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
+            out = d / name
+            if shutil.which("convert"):
+                subprocess.run(["convert", str(src), "-resize", f"{px}x{px}!", str(out)], check=False)
+            else:
+                shutil.copyfile(src, out)
+PY
 
       - name: Assemble APK & pack into ZIP
         run: |
