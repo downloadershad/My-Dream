@@ -121,80 +121,80 @@ jobs:
           PKG_NAME="com.saad.mydream"
           if [ -f "$MANIFEST" ]; then
             PKG_NAME=$(python3 - << 'PY'
-import os, pathlib, re
-p = pathlib.Path(os.environ["MANIFEST"])
-s = p.read_text(encoding="utf-8")
-m = re.search(r'package="([^"]+)"', s)
-pkg = m.group(1) if m else "com.saad.mydream"
+          import os, pathlib, re
+          p = pathlib.Path(os.environ["MANIFEST"])
+          s = p.read_text(encoding="utf-8")
+          m = re.search(r'package="([^"]+)"', s)
+          pkg = m.group(1) if m else "com.saad.mydream"
 
-s = re.sub(r'android:screenOrientation="[^"]*"', 'android:screenOrientation="sensorLandscape"', s)
-if 'android:screenOrientation=' not in s:
-    s = re.sub(
-        r'(<activity\b[^>]*?android:name="[^"]*MainActivity[^"]*")',
-        r'\1\n            android:screenOrientation="sensorLandscape"',
-        s,
-        count=1,
-    )
-p.write_text(s, encoding="utf-8")
-print(pkg)
-PY
-)
+          s = re.sub(r'android:screenOrientation="[^"]*"', 'android:screenOrientation="sensorLandscape"', s)
+          if 'android:screenOrientation=' not in s:
+              s = re.sub(
+                  r'(<activity\b[^>]*?android:name="[^"]*MainActivity[^"]*")',
+                  r'\1\n            android:screenOrientation="sensorLandscape"',
+                  s,
+                  count=1,
+              )
+          p.write_text(s, encoding="utf-8")
+          print(pkg)
+          PY
+          )
           fi
 
           MAIN_JAVA=$(find "$ANDROID_DIR/app/src/main/java" -name "MainActivity.java" | head -n 1)
           if [ -n "$MAIN_JAVA" ]; then
             cat > "$MAIN_JAVA" << EOF
-package ${PKG_NAME};
+          package ${PKG_NAME};
 
-import android.os.Build;
-import android.os.Bundle;
-import android.view.View;
-import android.view.WindowManager;
-import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
-import com.getcapacitor.BridgeActivity;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.WindowManager;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
 
-public class MainActivity extends BridgeActivity {
-  @Override
-  protected void onCreate(Bundle savedInstanceState) {
-    super.onCreate(savedInstanceState);
-    applyImmersiveFullscreen();
-  }
+          public class MainActivity extends BridgeActivity {
+            @Override
+            protected void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              applyImmersiveFullscreen();
+            }
 
-  @Override
-  public void onWindowFocusChanged(boolean hasFocus) {
-    super.onWindowFocusChanged(hasFocus);
-    if (hasFocus) applyImmersiveFullscreen();
-  }
+            @Override
+            public void onWindowFocusChanged(boolean hasFocus) {
+              super.onWindowFocusChanged(hasFocus);
+              if (hasFocus) applyImmersiveFullscreen();
+            }
 
-  @Override
-  protected void onResume() {
-    super.onResume();
-    applyImmersiveFullscreen();
-  }
+            @Override
+            protected void onResume() {
+              super.onResume();
+              applyImmersiveFullscreen();
+            }
 
-  private void applyImmersiveFullscreen() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-      getWindow().getAttributes().layoutInDisplayCutoutMode =
-          WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-    }
-    WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-    WindowInsetsControllerCompat controller =
-        new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
-    controller.hide(WindowInsetsCompat.Type.systemBars());
-    controller.setSystemBarsBehavior(
-        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-    getWindow().getDecorView().setSystemUiVisibility(
-        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-            | View.SYSTEM_UI_FLAG_FULLSCREEN);
-  }
-}
-EOF
+            private void applyImmersiveFullscreen() {
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                getWindow().getAttributes().layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+              }
+              WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+              WindowInsetsControllerCompat controller =
+                  new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
+              controller.hide(WindowInsetsCompat.Type.systemBars());
+              controller.setSystemBarsBehavior(
+                  WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+              getWindow().getDecorView().setSystemUiVisibility(
+                  View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                      | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                      | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                      | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                      | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                      | View.SYSTEM_UI_FLAG_FULLSCREEN);
+            }
+          }
+          EOF
           fi
 
           ICON_SRC=$(find work_src . -maxdepth 4 \( -iname "icon.png" -o -iname "app_icon.png" -o -iname "my_dream_icon.png" \) ! -path "./.git*" ! -path "*/android/*" | head -n 1 || true)
@@ -202,26 +202,26 @@ EOF
           if [ -n "$ICON_SRC" ]; then
             echo "Applying custom icon from: $ICON_SRC"
             python3 - << 'PY'
-import os, pathlib, shutil, subprocess
-src = pathlib.Path(os.environ["ICON_SRC"])
-res = pathlib.Path(os.environ["ANDROID_DIR"]) / "app/src/main/res"
-sizes = {
-    "mipmap-mdpi": 48,
-    "mipmap-hdpi": 72,
-    "mipmap-xhdpi": 96,
-    "mipmap-xxhdpi": 144,
-    "mipmap-xxxhdpi": 192,
-}
-for folder, px in sizes.items():
-    d = res / folder
-    d.mkdir(parents=True, exist_ok=True)
-    for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
-        out = d / name
-        if shutil.which("convert"):
-            subprocess.run(["convert", str(src), "-resize", f"{px}x{px}!", str(out)], check=False)
-        else:
-            shutil.copyfile(src, out)
-PY
+          import os, pathlib, shutil, subprocess
+          src = pathlib.Path(os.environ["ICON_SRC"])
+          res = pathlib.Path(os.environ["ANDROID_DIR"]) / "app/src/main/res"
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          for folder, px in sizes.items():
+              d = res / folder
+              d.mkdir(parents=True, exist_ok=True)
+              for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
+                  out = d / name
+                  if shutil.which("convert"):
+                      subprocess.run(["convert", str(src), "-resize", f"{px}x{px}!", str(out)], check=False)
+                  else:
+                      shutil.copyfile(src, out)
+          PY
           else
             echo "No custom icon found (icon.png / app_icon.png / my_dream_icon.png); keeping default."
           fi
