@@ -107,9 +107,11 @@ jobs:
       - name: Assemble APK & pack into ZIP
         run: |
           set -e
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
           sudo apt-get update -qq && sudo apt-get install -y -qq zip >/dev/null 2>&1 || true
 
-          if [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME/licenses" ]; then
+          if [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
 
@@ -119,7 +121,18 @@ jobs:
             GRADLE_DIR="cap_app/android"
           fi
 
-          (cd "$GRADLE_DIR" && ./gradlew assembleDebug --no-daemon --stacktrace)
+          set +e
+          (cd "$GRADLE_DIR" && ./gradlew assembleDebug --no-daemon --console=plain) > gradle.log 2>&1
+          RC=$?
+          set -e
+
+          if [ $RC -ne 0 ]; then
+            echo "=== Gradle Failure Summary ==="
+            grep -E "FAILURE:|Execution failed for task|A problem occurred|Could not|SDK location|compileSdk|namespace|Manifest merger" gradle.log | tail -n 30 || true
+            echo "=== Tail of gradle.log ==="
+            tail -n 45 gradle.log
+            exit $RC
+          fi
 
           APK_SRC=$(find "$GRADLE_DIR/app/build/outputs/apk/debug" -name "*.apk" | head -n 1)
           echo "Built APK: $APK_SRC"
