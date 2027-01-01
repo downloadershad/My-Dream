@@ -1,4 +1,4 @@
-name: Build My Dream APK
+name: Build My Dream APK (ZIP Flow)
 
 on:
   workflow_dispatch:
@@ -13,20 +13,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find project directory
-        id: find_dir
-        run: |
-          if [ -f "package.json" ]; then
-            echo "dir=." >> $GITHUB_OUTPUT
-          else
-            PKG=$(find . -maxdepth 3 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
-            if [ -n "$PKG" ]; then
-              echo "dir=$(dirname "$PKG")" >> $GITHUB_OUTPUT
-            else
-              echo "dir=." >> $GITHUB_OUTPUT
-            fi
-          fi
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -38,36 +24,95 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install dependencies
-        working-directory: ${{ steps.find_dir.outputs.dir }}
+      - name: Unpack ZIP & prepare workspace
+        id: prep
         run: |
-          if [ -f "package-lock.json" ]; then
-            npm ci
+          rm -rf work_src work_web cap_app out_zip
+          mkdir -p work_src work_web out_zip
+
+          ZIP_FILE=$(find . -maxdepth 3 -iname "*.zip" ! -path "./out_zip/*" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Found ZIP: $ZIP_FILE"
+            unzip -q "$ZIP_FILE" -d work_src
           else
-            npm install
+            echo "No ZIP found, copying repo files..."
+            find . -maxdepth 2 -mindepth 1 \
+              ! -path './.git*' \
+              ! -path './github*' \
+              ! -path './.github*' \
+              ! -path './work_src*' \
+              ! -path './work_web*' \
+              ! -path './cap_app*' \
+              ! -path './out_zip*' \
+              -exec cp -r {} work_src/ \;
           fi
 
-      - name: Build web app (if build script exists)
-        working-directory: ${{ steps.find_dir.outputs.dir }}
+          PKG=$(find work_src -maxdepth 4 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
+          if [ -n "$PKG" ]; then
+            echo "has_pkg=true" >> $GITHUB_OUTPUT
+            echo "pkg_dir=$(dirname "$PKG")" >> $GITHUB_OUTPUT
+          else
+            echo "has_pkg=false" >> $GITHUB_OUTPUT
+            IDX=$(find work_src -maxdepth 4 -name "index.html" | head -n 1)
+            if [ -n "$IDX" ]; then
+              cp -r "$(dirname "$IDX")"/* work_web/
+            else
+              echo "ERROR: No package.json or index.html inside ZIP/repo"
+              exit 1
+            fi
+          fi
+
+      - name: Build Node project & sync Capacitor
+        if: steps.prep.outputs.has_pkg == 'true'
+        working-directory: ${{ steps.prep.outputs.pkg_dir }}
         run: |
+          npm install --no-audit --no-fund
           if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
             npm run build
           fi
-
-      - name: Ensure Capacitor Android project exists
-        working-directory: ${{ steps.find_dir.outputs.dir }}
-        run: |
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
           if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
 
-      - name: Build Debug APK
-        working-directory: ${{ steps.find_dir.outputs.dir }}/android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Build Static ZIP project & sync Capacitor
+        if: steps.prep.outputs.has_pkg == 'false'
+        run: |
+          mkdir -p cap_app/www
+          cp -r work_web/* cap_app/www/
+          cd cap_app
+          npm init -y
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          cat > capacitor.config.json << 'EOF'
+          {
+            "appId": "com.saad.mydream",
+            "appName": "My Dream",
+            "webDir": "www",
+            "android": {
+              "allowMixedContent": true
+            }
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
 
-      - name: Upload APK artifact
+      - name: Assemble APK & pack into ZIP
+        run: |
+          if [ "${{ steps.prep.outputs.has_pkg }}" = "true" ]; then
+            APK_SRC="${{ steps.prep.outputs.pkg_dir }}/android/app/build/outputs/apk/debug/app-debug.apk"
+            (cd "${{ steps.prep.outputs.pkg_dir }}/android" && ./gradlew assembleDebug --no-daemon)
+          else
+            APK_SRC="cap_app/android/app/build/outputs/apk/debug/app-debug.apk"
+            (cd cap_app/android && ./gradlew assembleDebug --no-daemon)
+          fi
+
+          cp "$APK_SRC" out_zip/My-Dream-debug.apk
+          cd out_zip
+          zip -r ../My-Dream-APK.zip .
+
+      - name: Upload APK ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: my-dream-debug-apk
-          path: ${{ steps.find_dir.outputs.dir }}/android/app/build/outputs/apk/debug/app-debug.apk
+          name: My-Dream-APK-ZIP
+          path: My-Dream-APK.zip
